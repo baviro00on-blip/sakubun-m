@@ -346,8 +346,8 @@
                             ステージ 1 / 10
                         </span>
                     </div>
-                    <div id="header-form-name" class="text-xs sm:text-sm font-bold text-slate-500">
-                        1ばんめ：あかちゃん
+                    <div id="header-form-name" class="text-xs sm:text-sm font-bold text-slate-600">
+                        1. あかちゃん
                     </div>
                 </div>
             </div>
@@ -400,6 +400,13 @@
                     <span>💡 だんらくのさいしょは1マスあける</span>
                     <span>💡 かいわの「」はかいぎょうしてかく</span>
                     <span>💡 ぎょうのあたまに「、」「。」はかかない（ぶらさげ）</span>
+                </div>
+
+                <!-- 全問正解後の全文確認・次へ進む案内（全問修正完了時のみ表示） -->
+                <div id="stage-complete-confirm-bar" class="hidden mt-3 w-full max-w-md mx-auto">
+                    <div class="w-full bg-gradient-to-b from-emerald-400 to-emerald-600 text-white font-extrabold text-base sm:text-lg py-3 px-6 rounded-2xl shadow-lg border-b-4 border-emerald-800 text-center animate-bounce">
+                        かくにんができたら、タップしよう
+                    </div>
                 </div>
             </div>
 
@@ -568,7 +575,10 @@
             'じゅぎょう',
             'えんそく',
             'ネットゲーム',
-            'コレクション'
+            'コレクション',
+            '家族で観光地やお店に行った話',
+            '読んだ本の感想',
+            '友達とのエピソード'
         ];
 
         // ステージ1〜10の原稿用紙サイズ（9x9 〜 14x14）と誤りの数（4個〜）
@@ -819,6 +829,9 @@
         function playSound(type) {
             if (!audioInitialized) return;
             try {
+                if (Tone.context && Tone.context.state === 'suspended') {
+                    Tone.context.resume();
+                }
                 const now = Tone.now();
                 if (type === 'select') {
                     const synth = new Tone.Synth({
@@ -827,6 +840,7 @@
                     }).toDestination();
                     synth.volume.value = -10;
                     synth.triggerAttackRelease('C6', '32n', now);
+                    setTimeout(() => { try { synth.dispose(); } catch (e) {} }, 400);
                 } else if (type === 'correct') {
                     // ピンポン♪
                     const synth = new Tone.Synth({
@@ -836,12 +850,14 @@
                     synth.volume.value = -4;
                     synth.triggerAttackRelease('A5', '16n', now);
                     synth.triggerAttackRelease('F#5', '8n', now + 0.14);
+                    setTimeout(() => { try { synth.dispose(); } catch (e) {} }, 1000);
                 } else if (type === 'wrong') {
                     // ブッブー
-                    const synth = new Tone.Sawtooth ? new Tone.Synth({ oscillator: { type: 'sawtooth' } }).toDestination() : new Tone.Synth({ oscillator: { type: 'sawtooth' } }).toDestination();
+                    const synth = new Tone.Synth({ oscillator: { type: 'sawtooth' } }).toDestination();
                     synth.volume.value = -10;
                     synth.triggerAttackRelease('G2', '16n', now);
                     synth.triggerAttackRelease('F#2', '8n', now + 0.12);
+                    setTimeout(() => { try { synth.dispose(); } catch (e) {} }, 800);
                 } else if (type === 'smoke') {
                     // 煙が上がる「シュワ〜・ポン！」音
                     const noise = new Tone.NoiseSynth({
@@ -850,6 +866,7 @@
                     }).toDestination();
                     noise.volume.value = -12;
                     noise.triggerAttackRelease('4n', now);
+                    setTimeout(() => { try { noise.dispose(); } catch (e) {} }, 1200);
                 } else if (type === 'evolve') {
                     // レベルアップファンファーレ！
                     const synth = new Tone.PolySynth(Tone.Synth).toDestination();
@@ -860,6 +877,7 @@
                     synth.triggerAttackRelease(['D5', 'F#5', 'A5'], '8n', now + 0.38);
                     synth.triggerAttackRelease(['E5', 'G#5', 'B5'], '8n', now + 0.55);
                     synth.triggerAttackRelease(['F5', 'A5', 'C6', 'F6'], '2n', now + 0.72);
+                    setTimeout(() => { try { synth.dispose(); } catch (e) {} }, 2500);
                 } else if (type === 'ending') {
                     // 豪華エンディングファンファーレ
                     const synth = new Tone.PolySynth(Tone.Synth).toDestination();
@@ -873,6 +891,7 @@
                         { n: ['C5', 'E5', 'G5', 'C6'], t: 1.05, d: '1n' }
                     ];
                     notes.forEach(item => synth.triggerAttackRelease(item.n, item.d, now + item.t));
+                    setTimeout(() => { try { synth.dispose(); } catch (e) {} }, 3500);
                 }
             } catch (e) {
                 // 音声再生エラー防止
@@ -1076,6 +1095,9 @@
                     if (!trimmedPart) continue;
                     // 会話文でない場合は文末に「。」を補完
                     let normalized = trimmedPart;
+                    if (normalized.endsWith('」') && !normalized.startsWith('「')) {
+                        normalized = '「' + normalized;
+                    }
                     if (!normalized.startsWith('「') && !normalized.endsWith('。') && !normalized.endsWith('」')) {
                         normalized += '。';
                     }
@@ -1087,16 +1109,17 @@
                         cleanList.push(normalized);
                         totalChars += normalized.length;
                     } else if (cleanList.length < 2) {
-                        // 最低2段落は確保する
-                        const remain = Math.max(8, maxChars - totalChars);
-                        let sliced = normalized.slice(0, remain);
-                        if (!sliced.endsWith('。') && !sliced.endsWith('」')) {
-                            sliced = sliced.slice(0, -1) + '。';
-                        }
-                        cleanList.push(sliced);
-                        totalChars += sliced.length;
+                        // 文字が途中で切れて「です」が「で」になる等の不自然な欠落を防ぐため、完全な文のまま保持する
+                        cleanList.push(normalized);
+                        totalChars += normalized.length;
                         break;
                     }
+                }
+            }
+            if (cleanList.length > 0) {
+                const lastP = cleanList[cleanList.length - 1];
+                if (lastP.startsWith('「') || lastP.endsWith('」')) {
+                    cleanList.push('と、おもいました。');
                 }
             }
             return cleanList;
@@ -1139,7 +1162,7 @@
             'うんどうかい': [
                 [
                     'きょうは、ずっとたのしみにしていたうんどうかいです。',
-                    'ぼくは、とそうとつなひきにしゅつじょうしました。',
+                    'ぼくは、きょうそうとつなひきにしゅつじょうしました。',
                     '「いっしょに力をあわせて、ぜったいにかとうね。」',
                     'と、クラスのなかまとこえをかけあいました。',
                     'さいごまであきらめずにはしりきって、むねがいっぱいになりました。'
@@ -1214,6 +1237,54 @@
                     '「このパンダのけしごむは、もったいなくてつかえないね。」',
                     'と、おかあさんがわらっていいました。',
                     'きれいなはこにいれて、まいにちながめています。'
+                ]
+            ],
+            '家族で観光地やお店に行った話': [
+                [
+                    'にちようびに、かぞくでゆうめいなおしろへかんこうにいきました。',
+                    'いしがきがとてもたかくて、おどろきました。',
+                    '「むかしの人は、どうやってこのおおきないしをはこんだのかな。」',
+                    'と、ぼくはおとうさんにきいてみました。',
+                    'てんしゅかくからのながめがきれいで、しゃしんをたくさんとりました。'
+                ],
+                [
+                    'かぞくみんなで、あたらしくできたパンやさんへいきました。',
+                    'おみせのなかには、やきたてのパンのいいにおいがひろがっていました。',
+                    '「このチョココロネ、すごくおいしそうだね。」',
+                    'と、いもうとが目をかがやかせてえらびました。',
+                    'いえにかえってすぐたべたら、ふわふわでとてもおいしかったです。'
+                ]
+            ],
+            '読んだ本の感想': [
+                [
+                    'ぼくは、としょしつでかりたぼうけんの本をよみました。',
+                    'しゅじんこうがなかまとちからをあわせて、なぞをとくおはなしです。',
+                    '「つぎはどうなるんだろう、はやくよみたい。」',
+                    'と、ぼくはページをめくる手がとまりませんでした。',
+                    'ゆうきをもってちょうせんすることのたいせつさをまなびました。'
+                ],
+                [
+                    'わたしは、どうぶつのおいしゃさんの本をよみました。',
+                    'びょうきのいぬやねこを、やさしくちりょうするすがたにかんどうしました。',
+                    '「わたしも、どうぶつをたすけられる人になりたいな。」',
+                    'と、よみおわったあとにおもいました。',
+                    'いのちをたいせつにするきもちが、もっとつよくなりました。'
+                ]
+            ],
+            '友達とのエピソード': [
+                [
+                    'かえりみちに、きゅうにあめがふってきてこまっていました。',
+                    'すると、ともだちがかさをいっしょにいれてくれました。',
+                    '「ぼくのいえはちかいから、いっしょにかえろう。」',
+                    'と、ともだちがえがおでいってくれました。',
+                    'ともだちのやさしさがうれしくて、こころがあたたかくなりました。'
+                ],
+                [
+                    'ずこうのじかんで、ぼくははさみをわすれてしまいました。',
+                    'となりのせきのともだちが、すぐにかしてくれました。',
+                    '「つかいおわったらでいいから、ゆっくりつかってね。」',
+                    'と、やさしくこえをかけてくれました。',
+                    'おかげでさくひんがかんせいして、しっかりおれいをいいました。'
                 ]
             ]
         };
@@ -1398,30 +1469,40 @@
                         candidates.push({
                             type: 'DIALOGUE_WRAP_INDENT_MISSING',
                             sIdx,
-                            priority: 12
-                        });
-                    }
-
-                    // 1. 最初の1マスを空けていない誤り（needIndent=true の段落。ただし前の行末ちょうどで文が終わっている場合は出題しない）
-                    if (seg.correctIndent && !lineEndNaturalBreakSegs.has(sIdx)) {
-                        candidates.push({
-                            type: 'INDENT_MISSING',
-                            sIdx,
                             priority: 11
                         });
                     }
 
-                    // 2. 改行すべき場所で改行していない誤り（前の行に続けて会話文が始まる誤り、または会話文に続けて次の文が始まる誤りを優先出題）
-                    if (seg.correctNewLineBefore && (seg.isDialogue || segments[sIdx - 1].isDialogue) && !lineEndCloseNewLineSegs.has(sIdx) && !lineEndNaturalBreakSegs.has(sIdx)) {
+                    // 1. 最初の1マスを空けていない誤り（会話文ではない段落のみ。会話文には絶対に適用しない）
+                    if (!seg.isDialogue && !seg.isDialogueFollowUp && seg.chars[0] !== '「' && !seg.chars.includes('」') && seg.correctIndent && !lineEndNaturalBreakSegs.has(sIdx)) {
                         candidates.push({
-                            type: 'NEWLINE_MISSING',
+                            type: 'INDENT_MISSING',
                             sIdx,
-                            priority: 13
+                            priority: 10
                         });
                     }
 
-                    // 3. 改行すべきではない場所で改行している誤り（行の途中でのみ出題し、行末の見えない改行を防ぐ）
-                    if (seg.chars.length >= 6) {
+                    // 2. 改行すべき場所で改行していない誤り（会話文の前・後ろの改行忘れを最優先で出題）
+                    if (seg.correctNewLineBefore && (seg.isDialogue || segments[sIdx - 1].isDialogue) && !lineEndCloseNewLineSegs.has(sIdx) && !lineEndNaturalBreakSegs.has(sIdx)) {
+                        const isBeforeDialogue = seg.isDialogue;
+                        const isAfterDialogue = !seg.isDialogue && segments[sIdx - 1].isDialogue;
+                        let nlPriority = (stageIndex >= 2 && stageIndex <= 5) ? 50 : 20;
+                        if (stageIndex === 3 && isBeforeDialogue) {
+                            nlPriority = 100;
+                        } else if (stageIndex === 4 && isAfterDialogue) {
+                            nlPriority = 100;
+                        }
+                        candidates.push({
+                            type: 'NEWLINE_MISSING',
+                            sIdx,
+                            isBeforeDialogue,
+                            isAfterDialogue,
+                            priority: nlPriority
+                        });
+                    }
+
+                    // 3. 改行すべきではない場所で改行している誤り（出現割合を減らし、会話文前後の改行忘れを優先）
+                    if (seg.chars.length >= 6 && Math.random() < 0.2) {
                         const midStart = Math.floor(seg.chars.length / 2);
                         let chosenBreakPos = -1;
                         for (let offset = 0; offset < seg.chars.length; offset++) {
@@ -1436,7 +1517,7 @@
                                 type: 'FALSE_BREAK',
                                 sIdx,
                                 charIdx: chosenBreakPos,
-                                priority: 10
+                                priority: 5
                             });
                         }
                     }
@@ -1464,6 +1545,24 @@
             // 候補を優先度＋ランダムでシャッフル
             candidates.sort((a, b) => (b.priority + Math.random() * 5) - (a.priority + Math.random() * 5));
 
+            // ステージ3〜6では会話文の前・後ろの改行忘れ(NEWLINE_MISSING)を2回出題できるよう優先確保
+            // ステージ4(stageIndex===3)では「会話文の前」を必ず1番目に、ステージ5(stageIndex===4)では「会話文の後ろ」を必ず1番目に配置
+            if (stageIndex >= 2 && stageIndex <= 5) {
+                let nlCands = candidates.filter(c => c.type === 'NEWLINE_MISSING');
+                const otherCands = candidates.filter(c => c.type !== 'NEWLINE_MISSING');
+                if (stageIndex === 3) {
+                    const beforeD = nlCands.filter(c => c.isBeforeDialogue);
+                    const restNl = nlCands.filter(c => !c.isBeforeDialogue);
+                    nlCands = [...beforeD, ...restNl];
+                } else if (stageIndex === 4) {
+                    const afterD = nlCands.filter(c => c.isAfterDialogue);
+                    const restNl = nlCands.filter(c => !c.isAfterDialogue);
+                    nlCands = [...afterD, ...restNl];
+                }
+                candidates.length = 0;
+                candidates.push(...nlCands.slice(0, 2), ...otherCands, ...nlCands.slice(2));
+            }
+
             // 同じ段落に誤りが集中しすぎないように選択して適用
             const usedSegActions = new Set();
             let appliedCount = 0;
@@ -1471,9 +1570,15 @@
             for (const cand of candidates) {
                 if (appliedCount >= targetErrorCount) break;
 
+                // 会話文のカギ括弧（「 と 。」）はどちらか片方のみ出題し、必ず片方が表示されている状態にする
+                if (cand.type === 'MISSING_OPEN_KAGI' || cand.type === 'MISSING_CLOSE_KAGI') {
+                    if (usedSegActions.has(`kagi_${cand.sIdx}`)) continue;
+                }
+
                 // 1段落につき構造系誤りは最大1つまで
                 if (['INDENT_MISSING', 'NEWLINE_MISSING', 'FALSE_BREAK', 'DIALOGUE_WRAP_INDENT_MISSING'].includes(cand.type)) {
-                    if (usedSegActions.has(`struct_${cand.sIdx}`)) continue;
+                    const allowTwoNewLinesInMidStage = (stageIndex >= 2 && stageIndex <= 5 && cand.type === 'NEWLINE_MISSING');
+                    if (usedSegActions.has(`struct_${cand.sIdx}`) && !allowTwoNewLinesInMidStage) continue;
                     // 改行漏れと前の段落の末尾句点抜けが競合しないようにチェック
                     if (cand.type === 'NEWLINE_MISSING' && usedSegActions.has(`end_${cand.sIdx - 1}`)) continue;
                 }
@@ -1511,12 +1616,16 @@
                     seg.charErrors[cand.charIdx] = { type: 'MISSING_MARU', originalChar: '。' };
                     appliedCount++;
                 } else if (cand.type === 'MISSING_OPEN_KAGI') {
+                    seg.indentError = false;
+                    seg.hasIndent = false;
                     seg.charErrors[cand.charIdx] = { type: 'MISSING_OPEN_KAGI', originalChar: '「' };
+                    usedSegActions.add(`kagi_${cand.sIdx}`);
                     appliedCount++;
                 } else if (cand.type === 'MISSING_CLOSE_KAGI') {
                     // 「。」」の両方が抜けている状態にする
                     seg.charErrors[cand.charIdx] = { type: 'MISSING_CLOSE_KAGI', originalChar: '。」' };
                     seg.charErrors[cand.charIdx + 1] = { type: 'SKIP_COMBINED_CLOSE', originalChar: '' };
+                    usedSegActions.add(`kagi_${cand.sIdx}`);
                     appliedCount++;
                 }
             }
@@ -1591,8 +1700,15 @@
                     // 改行すべきではない場所での誤改行チェック
                     let isAfterFalseBreak = false;
                     if (seg.falseBreakError && seg.falseBreakAt === cIdx) {
-                        // 誤ってここで次の行へ移っている。改行された次の文頭のマス1箇所のみでBS正解とする（2回デリートが必要になるバグを防止）
+                        // 誤ってここで次の行へ移っている。改行前の行末空きマス・改行後の文頭マスのどちらでもBS正解とする
                         if (row > 0) {
+                            const trailingSpaceCell = grid[col][row];
+                            trailingSpaceCell.isError = true;
+                            trailingSpaceCell.errorInfo = {
+                                type: 'FALSE_BREAK',
+                                segId: sIdx,
+                                hint: 'ここは かいぎょう しなくて いいよ！（BS･DELボタン）'
+                            };
                             row = 0;
                             col++;
                             isAfterFalseBreak = true;
@@ -1621,7 +1737,7 @@
                         continue;
                     }
 
-                    // 会話文が2行目以降に折り返す際の1マス空け処理
+                    // 会話文が2行目以降に折り返す際の1マス空け処理（1文字目の「「」抜けのマスにはスペース誤りを重ねない）
                     let isDialogueSecondLineStart = false;
                     if (seg.isDialogue && cIdx > 0 && row === 0) {
                         if (seg.hasDialogueWrapIndent) {
@@ -1636,8 +1752,8 @@
                         }
                     }
 
-                    // 1. 段落冒頭の1マス空け漏れ（行頭にある段落の最初の文字位置に誤りフラグを設定）
-                    if (cIdx === 0 && seg.indentError && !seg.newLineError) {
+                    // 1. 段落冒頭の1マス空け漏れ（会話文でない段落の最初の文字位置に誤りフラグを設定）
+                    if (cIdx === 0 && !seg.isDialogue && !seg.isDialogueFollowUp && seg.chars[0] !== '「' && !seg.chars.includes('」') && seg.indentError && !seg.newLineError) {
                         const cell = grid[col][row];
                         cell.isError = true;
                         cell.errorInfo = {
@@ -1648,7 +1764,7 @@
                     }
 
                     // 1.5 会話文2行目の1マス空け漏れ
-                    if (isDialogueSecondLineStart) {
+                    if (isDialogueSecondLineStart && cIdx > 0) {
                         const cell = grid[col][row];
                         cell.isError = true;
                         cell.errorInfo = {
@@ -1784,7 +1900,7 @@
                     const cell = grid[c][r];
                     if (cell.isError && cell.errorInfo) {
                         const info = cell.errorInfo;
-                        const key = `${info.type}_${info.segId}_${info.charIdx !== undefined ? info.charIdx : 'struct'}`;
+                        const key = `${info.type}_${info.segId}_${info.type === 'FALSE_BREAK' ? 'fb' : (info.charIdx !== undefined ? info.charIdx : 'struct')}`;
                         seenKeys.add(key);
                     }
                 }
@@ -1800,6 +1916,8 @@
             hintCell = null;
             hintsRemaining = 3;
             updateHintButtonUI();
+            const confirmBar = document.getElementById('stage-complete-confirm-bar');
+            if (confirmBar) confirmBar.classList.add('hidden');
             showScreen('screen-game');
 
             const job = JOBS[jobId];
@@ -1834,7 +1952,7 @@
             remainingErrors = actualCount > 0 ? actualCount : built.actualErrors;
 
             document.getElementById('remaining-errors-text').textContent = `${remainingErrors}こ`;
-            selectedCell = { col: 0, row: 0 };
+            selectedCell = { col: -1, row: -1 };
 
             renderGenkouGrid();
             document.getElementById('loading-overlay').classList.add('hidden');
@@ -2075,6 +2193,11 @@
 
         function handleActionButton(action) {
             if (isStageClearing) return;
+            if (selectedCell.col < 0 || selectedCell.row < 0) {
+                playSound('wrong');
+                setFeedbackMessage('まずは なおしたい マスを タップして えらぼう！', 'error');
+                return;
+            }
             const cell = gridData[selectedCell.col]?.[selectedCell.row];
             if (!cell) return;
 
@@ -2173,11 +2296,22 @@
                 renderGenkouGrid();
 
                 if (remainingErrors === 0) {
-                    setFeedbackMessage('🎉 すごい！ すべての まちがいを なおしたよ！', 'success');
+                    setFeedbackMessage('かくにんができたら、タップしよう', 'success');
                     isStageClearing = true;
+                    selectedCell = { col: -1, row: -1 };
+                    renderGenkouGrid();
+                    const confirmBar = document.getElementById('stage-complete-confirm-bar');
+                    if (confirmBar) confirmBar.classList.remove('hidden');
                     setTimeout(() => {
-                        onStageClear();
-                    }, 950);
+                        const onTapProceed = (ev) => {
+                            if (!isStageClearing) return;
+                            ev.preventDefault();
+                            ev.stopPropagation();
+                            document.removeEventListener('pointerdown', onTapProceed, true);
+                            confirmAndProceedStageClear();
+                        };
+                        document.addEventListener('pointerdown', onTapProceed, true);
+                    }, 350);
                 } else {
                     setFeedbackMessage(`⭕ せいかい！ あと ${remainingErrors}こ まちがいが あるよ！`, 'success');
                 }
@@ -2188,10 +2322,24 @@
             }
         }
 
+        function confirmAndProceedStageClear() {
+            playSound('select');
+            const confirmBar = document.getElementById('stage-complete-confirm-bar');
+            if (confirmBar) confirmBar.classList.add('hidden');
+            onStageClear();
+        }
+
         // キーボード操作サポート（PCで矢印キーやBackspace・Enterでも操作可能に）
         window.addEventListener('keydown', (e) => {
             if (document.getElementById('screen-game').classList.contains('hidden')) return;
             if (isStageClearing) return;
+
+            if (['ArrowDown', 'ArrowUp', 'ArrowLeft', 'ArrowRight'].includes(e.key) && (selectedCell.col < 0 || selectedCell.row < 0)) {
+                e.preventDefault();
+                selectedCell = { col: 0, row: 0 };
+                renderGenkouGrid();
+                return;
+            }
 
             if (e.key === 'ArrowDown') {
                 e.preventDefault();
