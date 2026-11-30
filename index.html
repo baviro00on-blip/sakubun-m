@@ -1119,7 +1119,7 @@
             if (cleanList.length > 0) {
                 const lastP = cleanList[cleanList.length - 1];
                 if (lastP.startsWith('「') || lastP.endsWith('」')) {
-                    cleanList.push('と、おもいました。');
+                    cleanList.push('と、ぼくはいいました。');
                 }
             }
             return cleanList;
@@ -1267,7 +1267,7 @@
                     'わたしは、どうぶつのおいしゃさんの本をよみました。',
                     'びょうきのいぬやねこを、やさしくちりょうするすがたにかんどうしました。',
                     '「わたしも、どうぶつをたすけられる人になりたいな。」',
-                    'と、よみおわったあとにおもいました。',
+                    'と、わたしはいいました。',
                     'いのちをたいせつにするきもちが、もっとつよくなりました。'
                 ]
             ],
@@ -1536,8 +1536,6 @@
                         } else {
                             candidates.push({ type: 'MISSING_MARU', sIdx, charIdx: cIdx, priority: 9 });
                         }
-                    } else if (ch === '「' && cIdx === 0) {
-                        candidates.push({ type: 'MISSING_OPEN_KAGI', sIdx, charIdx: cIdx, priority: 8 });
                     }
                 });
             });
